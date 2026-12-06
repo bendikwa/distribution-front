@@ -12,7 +12,22 @@
 A small, server-rendered web frontend for a Docker Distribution registry. It
 uses only the Go standard library and the registry's v2 HTTP API.
 
-## Run
+## Browse images
+
+Open `/` to browse repositories, select a repository to list its tags at
+`/repositories/<repository>`, and select a tag to view image metadata at
+`/repositories/<repository>/@tag/<tag>`. Image details use a shared
+information section and a card for each platform.
+
+Single-manifest images have one card; multi-platform indexes fetch the config
+for every platform and show each platform's details. Attestation descriptors,
+including their annotations, are shown separately. On a repository page, tags
+pointing to the same manifest digest are grouped and sorted by image creation
+time, newest first. Images without a valid timestamp appear last. This uses
+the image config's `created` time, not registry upload time. Image environment
+variables and filesystem layers are not retrieved or displayed.
+
+## Run locally
 
 ```bash
 go run .
@@ -152,18 +167,6 @@ spec:
       protocol: TCP
 ```
 
-Open `/` to browse repositories, select a repository to list its tags at
-`/repositories/<repository>`, and select a tag to view image metadata at
-`/repositories/<repository>/@tag/<tag>`. Image details use a shared
-information section and a card for each platform.
-Single-manifest images have one card; multi-platform indexes fetch the config
-for every platform and show each platform's details. Attestation descriptors,
-including their annotations, are shown separately. On a repository page, tags
-pointing to the same manifest digest are grouped and sorted by image creation
-time, newest first. Images without a valid timestamp appear last. This uses
-the image config's `created` time, not registry upload time. Image environment
-variables and filesystem layers are not retrieved or displayed.
-
 ## Health endpoint
 
 `GET /healthz` returns HTTP 204 when the frontend is running. It is a liveness
@@ -206,5 +209,19 @@ endpoint.
   completed registry browse operations.
 - The process reads configuration from its environment and keeps no
   application state.
+
+## CI, releases, and dependency updates
+
+Pull requests to `main` run Go tests, `go vet`, CodeQL, and a multi-architecture
+container build. The PR build does not publish an image. After a PR is merged,
+CI tests the merge and builds one `linux/amd64` and `linux/arm64` image for
+GHCR, tagged `main` and `sha-<commit>`.
+
+Publishing a GitHub Release from a `v*` tag promotes the already-built image
+for that commit to the same GHCR version tag without rebuilding it. The release
+tag must point to a commit on `main`, and the main-branch image workflow must
+finish before publishing the release.
+
+## Development
 
 Run the test suite with `go test ./...`.

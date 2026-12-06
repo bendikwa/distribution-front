@@ -1,0 +1,98 @@
+name: Publish release image tag
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  promote-image:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release and find its built image
+        id: source
+        shell: bash
+        run: |
+          echo "::group::Validate release tag and source commit"
+          if [[ ! "$RELEASE_TAG" =~ ^v[A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error title=Invalid release tag::Release tag must begin with v and use valid Docker tag characters (maximum 128 characters)."
+            echo "::endgroup::"
+            exit 1
+          fi
+
+          if ! git fetch origin refs/heads/main:refs/remotes/origin/main; then
+            echo "::error title=Could not fetch main::Unable to fetch main to verify the release commit."
+            echo "::endgroup::"
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+            echo "::error title=Release commit is not on main::The release tag must point to a commit reachable from main."
+            echo "::endgroup::"
+            exit 1
+          fi
+
+          if ! source_commit=$(git rev-parse HEAD); then
+            echo "::error title=Could not resolve release commit::Unable to determine the commit for the release tag."
+            echo "::endgroup::"
+            exit 1
+          fi
+
+          source_tag="sha-$source_commit"
+          if ! printf 'source_tag=%s\n' "$source_tag" >> "$GITHUB_OUTPUT"; then
+            echo "::error title=Could not set image source::Unable to pass the source image tag to the promotion step."
+            echo "::endgroup::"
+            exit 1
+          fi
+          echo "::endgroup::"
+          echo "::notice title=Release source validated::Release $RELEASE_TAG will use the already-built image $IMAGE:$source_tag."
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote the already-built image
+        env:
+          SOURCE_TAG: ${{ steps.source.outputs.source_tag }}
+        run: |
+          echo "::group::Inspect source image $IMAGE:$SOURCE_TAG"
+          if ! docker buildx imagetools inspect "$IMAGE:$SOURCE_TAG"; then
+            echo "::error title=Source image not found::Could not inspect $IMAGE:$SOURCE_TAG. Ensure the main-branch publish workflow completed before publishing the release."
+            echo "::endgroup::"
+            exit 1
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Promote image to $IMAGE:$RELEASE_TAG"
+          if ! docker buildx imagetools create \
+            --tag "$IMAGE:$RELEASE_TAG" \
+            "$IMAGE:$SOURCE_TAG"; then
+            echo "::error title=Image promotion failed::Could not create release tag $IMAGE:$RELEASE_TAG from $IMAGE:$SOURCE_TAG."
+            echo "::endgroup::"
+            exit 1
+          fi
+          echo "::endgroup::"
+          echo "::notice title=Release image promoted::$IMAGE:$RELEASE_TAG now points to the existing image $IMAGE:$SOURCE_TAG."
