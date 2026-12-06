@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Confirm image deletion · Distribution Front</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main>
+      <p><a href="{{tagURL .Repository .Tag}}">Back to image details</a></p>
+      <h1>Confirm image deletion</h1>
+      <section class="delete-warning" role="alert">
+        <p><strong>This permanently deletes the manifest and all tags that point to its digest.</strong></p>
+        {{if gt (len .Tags) 1}}
+          <p>These tags share the same digest, so they will all be removed together.</p>
+        {{else}}
+          <p>This is the only tag pointing to this manifest; deleting it removes the image manifest.</p>
+        {{end}}
+        <p>For a multi-platform image, this deletes the image index, not each child platform manifest. Unreferenced data may remain until registry garbage collection.</p>
+        <h2>Tags affected</h2>
+        <ul>{{range .Tags}}<li>{{.}}</li>{{end}}</ul>
+        <p>Manifest digest: <code>{{.Digest}}</code></p>
+      </section>
+      <form method="post" action="{{deleteActionURL .Repository .Tag}}">
+        <input type="hidden" name="digest" value="{{.Digest}}">
+        <input type="hidden" name="confirm" value="delete">
+        {{range .Tags}}<input type="hidden" name="tag" value="{{.}}">{{end}}
+        <button class="button button-danger" type="submit">Delete image and listed tags</button>
+        <a class="button" href="{{tagURL .Repository .Tag}}">Cancel</a>
+      </form>
+    </main>
+  </body>
+</html>

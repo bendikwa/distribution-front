@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Distribution Front</title>
+    <link rel="stylesheet" href="/static/styles.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Container registry</p>
+        <h1><a href="/">Distribution Front</a></h1>
+        <p class="muted">Browse repositories and image metadata.</p>
+      </header>
+      {{if .Repository}}
+        <nav aria-label="Breadcrumb">
+          <a href="/">Repositories</a>
+          <span aria-hidden="true">/</span>
+          <a href="{{repositoryURL .Repository}}">{{.Repository}}</a>
+          {{if .Tag}}
+            <span aria-hidden="true">/</span>
+            <span>{{.Tag}}</span>
+          {{end}}
+        </nav>
+        {{if .HasImage}}
+          <section>
+            <h2>{{.Repository}}:{{.Tag}}</h2>
+            {{if .Image.IsIndex}}<p>This tag points to a multi-platform image index.</p>{{end}}
+            <h3>Image information</h3>
+            <dl class="image-summary">
+              {{if .Image.Digest}}
+                <dt>{{if .Image.IsIndex}}Index digest{{else}}Manifest digest{{end}}</dt>
+                <dd><code>{{.Image.Digest}}</code></dd>
+              {{end}}
+              {{if .Image.MediaType}}<dt>Media type</dt><dd>{{.Image.MediaType}}</dd>{{end}}
+            </dl>
+            {{if .Image.Platforms}}
+              <h3>Platform images</h3>
+              <ul class="platform-list">
+                {{range .Image.Platforms}}
+                  <li class="platform-card">
+                    <h4>{{if .OS}}{{.OS}}{{else}}Platform{{end}}{{if .Architecture}} / {{.Architecture}}{{end}}{{if .Variant}} / {{.Variant}}{{end}}</h4>
+                    <dl>
+                      {{if .ManifestDigest}}<dt>Manifest digest</dt><dd><code>{{.ManifestDigest}}</code></dd>{{end}}
+                      {{if .ManifestMediaType}}<dt>Manifest media type</dt><dd>{{.ManifestMediaType}}</dd>{{end}}
+                      {{if .ManifestSize}}<dt>Manifest size</dt><dd>{{.ManifestSize}} bytes</dd>{{end}}
+                      {{if .ConfigDigest}}<dt>Configuration digest</dt><dd><code>{{.ConfigDigest}}</code></dd>{{end}}
+                      {{if .ConfigSize}}<dt>Configuration size</dt><dd>{{.ConfigSize}} bytes</dd>{{end}}
+                      {{if .Created}}<dt>Created</dt><dd>{{imageDate .Created}}</dd>{{end}}
+                      {{if .Author}}<dt>Author</dt><dd>{{.Author}}</dd>{{end}}
+                    </dl>
+                    {{if .MetadataUnavailable}}<p class="muted">Platform configuration is unavailable.</p>{{end}}
+                    {{if .Labels}}
+                      <h5>Labels</h5>
+                      <dl class="labels">
+                        {{range .Labels}}<dt><code>{{.Name}}</code></dt><dd>{{.Value}}</dd>{{end}}
+                      </dl>
+                    {{end}}
+                  </li>
+                {{end}}
+              </ul>
+            {{else}}
+              <p>No runnable platform manifests were found.</p>
+            {{end}}
+            {{if .Image.Attestations}}
+              <h3>Attestations</h3>
+              <ul class="platform-list">
+                {{range .Image.Attestations}}
+                  <li class="platform-card">
+                    <h4>Attestation descriptor</h4>
+                    <dl>
+                      {{if .Digest}}<dt>Digest</dt><dd><code>{{.Digest}}</code></dd>{{end}}
+                      {{if .MediaType}}<dt>Media type</dt><dd>{{.MediaType}}</dd>{{end}}
+                      {{if .Size}}<dt>Descriptor size</dt><dd>{{.Size}} bytes</dd>{{end}}
+                      {{range .Annotations}}<dt><code>{{.Name}}</code></dt><dd>{{.Value}}</dd>{{end}}
+                    </dl>
+                  </li>
+                {{end}}
+              </ul>
+            {{end}}
+            {{if $.DeleteEnabled}}
+              <div class="delete-zone">
+                <h3>Delete image</h3>
+                {{if $.DeleteUnavailable}}
+                  <p role="alert">Deletion is unavailable because the affected tags could not be verified.</p>
+                {{else}}
+                  <p role="alert">Deleting this image removes the manifest and every tag that points to it, not just the tag in this view.</p>
+                  <p>Tags that will be removed:</p>
+                  <ul>{{range $.DeleteTags}}<li>{{.}}</li>{{end}}</ul>
+                  <a class="button button-danger" href="{{deleteActionURL $.Repository $.Tag}}">Review image deletion</a>
+                {{end}}
+              </div>
+            {{end}}
+          </section>
+        {{else}}
+          <section>
+            <h2>Images</h2>
+            {{if .TagGroups}}
+              <ul class="items">
+                {{range .TagGroups}}
+                  <li class="tag-group">
+                    <p>
+                      <code>{{.Digest}}</code>
+                      <span class="muted">{{if .Created}}Created {{imageDate .Created}}{{else}}Creation time unavailable{{end}}</span>
+                    </p>
+                    <div class="tag-list" aria-label="Tags for this image">
+                      {{range .Tags}}<a class="tag" href="{{tagURL $.Repository .}}">{{.}}</a>{{end}}
+                    </div>
+                  </li>
+                {{end}}
+              </ul>
+            {{else}}
+              <p>No tagged images in this repository. The repository has been left in place.</p>
+            {{end}}
+          </section>
+        {{end}}
+      {{else}}
+        <section>
+          <h2>Repositories</h2>
+          {{if .Repositories}}
+            <ul class="items">
+              {{range .Repositories}}<li><a href="{{repositoryURL .}}">{{.}}</a></li>{{end}}
+            </ul>
+          {{else}}
+            <p>No repositories found.</p>
+          {{end}}
+        </section>
+      {{end}}
+    </main>
+  </body>
+</html>
