@@ -5,7 +5,7 @@
     "helpers:pinGitHubActionDigests"
   ],
   "dependencyDashboard": {
-    "enabled": false
+    "enabled": true
   },
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
