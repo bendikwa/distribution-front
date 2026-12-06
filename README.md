@@ -41,6 +41,117 @@ export APP_ADDR=":8080"
 go run .
 ```
 
+## Docker
+
+Build the image and run it bound to localhost. The runtime image is minimal and
+runs as a non-root user; the container is also configured read-only with no
+Linux capabilities:
+
+```bash
+docker build -t distribution-front .
+docker run --rm \
+  --publish 127.0.0.1:8080:8080 \
+  --read-only \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --env REGISTRY_URL="https://registry.example.com" \
+  distribution-front
+```
+
+The app listens on port 8080 in the container. Configure other settings using
+`--env` options. Deletion remains disabled by default; only enable it behind
+authenticated access controls and restrict access to trusted operators.
+
+## Kubernetes
+
+This example runs the app as a non-root user with a read-only root filesystem,
+all Linux capabilities dropped, privilege escalation disabled, and the
+RuntimeDefault seccomp profile. The Service is cluster-internal; add an
+authenticated ingress or proxy if external access is needed.
+
+Replace the image and registry URLs with your values. The health probes below
+check only that the frontend process is responding; they do not check registry
+availability.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: distribution-front
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: distribution-front
+  template:
+    metadata:
+      labels:
+        app: distribution-front
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: distribution-front
+          image: registry.example.com/distribution-front:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: REGISTRY_URL
+              value: https://registry.example.com
+            - name: REGISTRY_DELETE_ENABLED
+              value: "false"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: distribution-front
+spec:
+  type: ClusterIP
+  selector:
+    app: distribution-front
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+```
+
 Open `/` to browse repositories, select a repository to list its tags at
 `/repositories/<repository>`, and select a tag to view image metadata at
 `/repositories/<repository>/@tag/<tag>`. Image details use a shared
