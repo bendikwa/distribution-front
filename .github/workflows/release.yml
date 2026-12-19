@@ -55,14 +55,41 @@ jobs:
             exit 1
           fi
 
-          source_tag="sha-$source_commit"
-          if ! printf 'source_tag=%s\n' "$source_tag" >> "$GITHUB_OUTPUT"; then
+          if ! commits=$(git rev-list --no-merges --reverse "$source_commit"); then
+            echo "::error title=Could not inspect release history::Unable to read the release commit history."
+            echo "::endgroup::"
+            exit 1
+          fi
+          image_commit=""
+          ci_commit_pattern='^ci(\([^)]*\))?!?:'
+          while IFS= read -r commit; do
+            if ! subject=$(git show -s --format=%s "$commit"); then
+              echo "::error title=Could not read commit message::Unable to inspect commit $commit."
+              echo "::endgroup::"
+              exit 1
+            fi
+            if [[ ! "$subject" =~ $ci_commit_pattern ]]; then
+              image_commit="$commit"
+            fi
+          done <<< "$commits"
+
+          if [[ -z "$image_commit" ]]; then
+            echo "::error title=No build-worthy commit found::No non-ci commit was found in the release history."
+            echo "::endgroup::"
+            exit 1
+          fi
+
+          source_tag="sha-$image_commit"
+          if ! {
+            printf 'source_tag=%s\n' "$source_tag"
+            printf 'release_commit_tag=sha-%s\n' "$source_commit"
+          } >> "$GITHUB_OUTPUT"; then
             echo "::error title=Could not set image source::Unable to pass the source image tag to the promotion step."
             echo "::endgroup::"
             exit 1
           fi
           echo "::endgroup::"
-          echo "::notice title=Release source validated::Release $RELEASE_TAG will use the already-built image $IMAGE:$source_tag."
+          echo "::notice title=Release source validated::Release $RELEASE_TAG will use the image built for the latest non-ci commit, $IMAGE:$source_tag."
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -77,12 +104,18 @@ jobs:
       - name: Promote the already-built image
         env:
           SOURCE_TAG: ${{ steps.source.outputs.source_tag }}
+          RELEASE_COMMIT_TAG: ${{ steps.source.outputs.release_commit_tag }}
         run: |
           echo "::group::Inspect source image $IMAGE:$SOURCE_TAG"
           if ! docker buildx imagetools inspect "$IMAGE:$SOURCE_TAG"; then
-            echo "::error title=Source image not found::Could not inspect $IMAGE:$SOURCE_TAG. Ensure the main-branch publish workflow completed before publishing the release."
-            echo "::endgroup::"
-            exit 1
+            echo "::warning title=Build marker image not found::Could not inspect $IMAGE:$SOURCE_TAG; trying the release commit image for compatibility with images published before build markers were added."
+            if docker buildx imagetools inspect "$IMAGE:$RELEASE_COMMIT_TAG"; then
+              SOURCE_TAG="$RELEASE_COMMIT_TAG"
+            else
+              echo "::error title=Source image not found::Could not inspect either $IMAGE:$SOURCE_TAG or $IMAGE:$RELEASE_COMMIT_TAG. Ensure the main-branch publish workflow completed before publishing the release."
+              echo "::endgroup::"
+              exit 1
+            fi
           fi
           echo "::endgroup::"
 
