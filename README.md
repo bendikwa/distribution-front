@@ -215,12 +215,15 @@ endpoint.
 Pull requests to `main` run Go tests, `go vet`, CodeQL, and a multi-architecture
 container build. The PR build does not publish an image. After a PR is merged,
 CI tests the merge and builds one `linux/amd64` and `linux/arm64` image for
-GHCR, tagged `main` and `sha-<commit>`.
+GHCR, tagged `main` and `sha-<push-commit>`. Pushes containing only
+conventional `ci` commits do not publish an image. Each published image also
+gets a `sha-<commit>` tag for the latest non-`ci` commit in the push.
 
 Publishing a GitHub Release from a `v*` tag promotes the already-built image
-for that commit to the same GHCR version tag without rebuilding it. The release
-tag must point to a commit on `main`, and the main-branch image workflow must
-finish before publishing the release.
+for the latest non-`ci` commit in its history to the same GHCR version tag
+without rebuilding it. This lets releases after CI-only commits reuse the
+latest relevant image. The release tag must point to a commit on `main`, and
+the main-branch image workflow must finish before publishing the release.
 
 ## Development
 
